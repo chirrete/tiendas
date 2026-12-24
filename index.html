@@ -105,7 +105,7 @@ async function api(d){const{D,U,db,auth}=await conectar(),cita=k=>D.doc(db,"cita
 if(d.accion==="cupo"){const x=await D.getDoc(dia(d.f));return{lleno:(x.data()?.n||0)>=20}}
 if(d.accion==="crear"){const b=D.writeBatch(db);b.set(cita(d.cod),{f:d.f,h:d.h,s:d.s,n:d.n,t:d.t,e:"Activa"});b.set(dia(d.f),{n:D.increment(1)},{merge:true});await b.commit();return{ok:true}}
 if(d.accion==="cancelar"){await D.updateDoc(cita(d.cod),{e:"Cancelada"});if(d.f)await D.updateDoc(dia(d.f),{n:D.increment(-1)});return{ok:true}}
-try{await U.signInWithEmailAndPassword(auth,d.u.toLowerCase()+"@gwlash.app",d.c)}catch(e){if(e.code==="auth/network-request-failed")throw e;return{ok:false}}
+try{await U.signInWithEmailAndPassword(auth,d.u.toLowerCase()+"@gwlash.app",d.c)}catch(e){if(e.code==="auth/network-request-failed")throw e;return{ok:false,espera:e.code==="auth/too-many-requests"}}
 const q=await D.getDocs(D.collection(db,"citas"));await U.signOut(auth);
 return{ok:true,citas:q.docs.map(x=>{const c=x.data();return[x.id,c.f,c.h,c.s,c.n,c.t,c.e]})}}
 const MAX=20;
@@ -141,7 +141,7 @@ $("entrar").onclick=async()=>{$("lista").textContent="";
 if(!API){$("amsg").textContent="Falta conectar Firebase. Sigue las instrucciones de instalación.";return}
 $("amsg").textContent="Consultando…";
 try{const r=await api({accion:"listar",u:$("au").value.trim(),c:$("ac").value});
-if(!r.ok){$("amsg").textContent="Usuario o contraseña incorrectos.";return}
+if(!r.ok){$("amsg").textContent=r.espera?"Demasiados intentos. Espera un rato antes de volver a probar.":"Usuario o contraseña incorrectos.";return}
 $("ac").value="";$("amsg").textContent=r.citas.length+" citas registradas.";
 r.citas.sort((a,b)=>(b[1]).localeCompare(a[1])).forEach(f=>{const li=document.createElement("li");li.textContent=`${f[1]} · ${f[2]} · ${f[3]} · ${f[4]} · ${f[5]} · ${f[6]} (${f[0]})`;$("lista").append(li)})}
 catch(e){$("amsg").textContent="No se pudo conectar. Revisa la URL y tu internet."}};
