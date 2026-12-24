@@ -95,8 +95,19 @@ html{scroll-padding:7rem 0 0}
 const WHATSAPP="573135098314"; // número del negocio con indicativo, ej. 573001234567
 const S=[["Uñas",1],["Pestañas",2],["Pigmentación de labios",2],["Cejas",1]];
 const $=id=>document.getElementById(id);
-const API=""; // pega aquí la URL de tu Apps Script (termina en /exec)
-const api=d=>fetch(API,{method:"POST",body:JSON.stringify(d)}).then(r=>r.json());
+const FIREBASE={apiKey:"AIzaSyAMPSkdpZMiarjrn7d8mEGN8y30E3q3ewU",authDomain:"citas-gw.firebaseapp.com",projectId:"citas-gw",storageBucket:"citas-gw.firebasestorage.app",messagingSenderId:"1048070718930",appId:"1:1048070718930:web:f75d46b13b96bec23df40b"}; // pega aquí el objeto firebaseConfig
+const API=FIREBASE;
+let fb;
+const conectar=()=>fb||=(async()=>{const u="https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+const [A,D,U]=await Promise.all([import(u+"app.js"),import(u+"firestore.js"),import(u+"auth.js")]);
+const app=A.initializeApp(FIREBASE);return{D,U,db:D.getFirestore(app),auth:U.getAuth(app)}})();
+async function api(d){const{D,U,db,auth}=await conectar(),cita=k=>D.doc(db,"citas",k),dia=f=>D.doc(db,"dias",f);
+if(d.accion==="cupo"){const x=await D.getDoc(dia(d.f));return{lleno:(x.data()?.n||0)>=20}}
+if(d.accion==="crear"){const b=D.writeBatch(db);b.set(cita(d.cod),{f:d.f,h:d.h,s:d.s,n:d.n,t:d.t,e:"Activa"});b.set(dia(d.f),{n:D.increment(1)},{merge:true});await b.commit();return{ok:true}}
+if(d.accion==="cancelar"){await D.updateDoc(cita(d.cod),{e:"Cancelada"});if(d.f)await D.updateDoc(dia(d.f),{n:D.increment(-1)});return{ok:true}}
+try{await U.signInWithEmailAndPassword(auth,d.u.toLowerCase()+"@gwlash.app",d.c)}catch(e){if(e.code==="auth/network-request-failed")throw e;return{ok:false}}
+const q=await D.getDocs(D.collection(db,"citas"));await U.signOut(auth);
+return{ok:true,citas:q.docs.map(x=>{const c=x.data();return[x.id,c.f,c.h,c.s,c.n,c.t,c.e]})}}
 const MAX=20;
 const LLENOS=[]; // días sin cupo, ej. ["2026-12-24"]
 const SIN_CUPO="No hay más cupos disponibles para este día. Elige otra fecha y recuerda agendar tu cita con tiempo.";
@@ -127,7 +138,7 @@ li.append(document.createElement("br"),a);$("mis").append(li)})}
 $("dia").onchange=()=>{pintar();const f=$("dia").value;
 if(API&&f)api({accion:"cupo",f}).then(r=>{if(r.lleno){LLENOS.push(f);pintar()}}).catch(()=>{})};
 $("entrar").onclick=async()=>{$("lista").textContent="";
-if(!API){$("amsg").textContent="Falta conectar la hoja de Google. Sigue las instrucciones de instalación.";return}
+if(!API){$("amsg").textContent="Falta conectar Firebase. Sigue las instrucciones de instalación.";return}
 $("amsg").textContent="Consultando…";
 try{const r=await api({accion:"listar",u:$("au").value.trim(),c:$("ac").value});
 if(!r.ok){$("amsg").textContent="Usuario o contraseña incorrectos.";return}
@@ -163,7 +174,7 @@ $("canc").onclick=()=>{const k=$("cod").value.trim().toUpperCase();
 if(k.length!==6){$("cmsg").textContent="Escribe el código de 6 caracteres de tu cita.";return}
 const i=citas.findIndex(c=>c.cod===k),c=citas[i];
 const m="Quiero cancelar mi cita en GW Lash & Brow. Código: "+k+(c?`\nNombre: ${c.n}\nServicio: ${c.s}\nFecha: ${c.f}\nHora: ${fmt(c.h)}`:"");
-if(API)api({accion:"cancelar",cod:k}).catch(()=>{});
+if(API)api({accion:"cancelar",cod:k,f:c&&c.f}).catch(()=>{});
 if(c){citas.splice(i,1);guardar();pintar()}
 $("cmsg").textContent=(c?"Cita quitada de este celular.":"Ese código no está guardado en este celular; el negocio lo verificará.")+" Para completar la cancelación, pulsa enviar en WhatsApp.";
 window.open("https://wa.me/"+WHATSAPP+"?text="+encodeURIComponent(m),"_blank","noopener")};
